@@ -86,3 +86,56 @@ def test_duration_parser_accepts_milliseconds_and_clock_values():
     assert parse_duration("3:03") == 183000
     assert parse_duration(183) == 183000
     assert parse_duration("") is None
+
+
+def test_create_request_preserves_selected_duplicate_rows(monkeypatch):
+    import app as sygnote
+
+    class FakeYTMusic:
+        def __init__(self):
+            self.created = None
+            self.batches = []
+
+        def create_playlist(self, title, description, privacy_status):
+            self.created = (title, description, privacy_status)
+            return "PL_test"
+
+        def add_playlist_items(self, playlist_id, video_ids, duplicates):
+            self.batches.append((playlist_id, video_ids, duplicates))
+            return "STATUS_SUCCEEDED"
+
+    fake = FakeYTMusic()
+    import_id = "test-import"
+
+    monkeypatch.setitem(
+        sygnote.imports,
+        import_id,
+        [{"name": "Repeat test", "tracks": [{}, {}]}],
+    )
+    monkeypatch.setitem(
+        sygnote.matches,
+        import_id,
+        {
+            0: [
+                {"candidates": [{"video_id": "same-video"}]},
+                {"candidates": [{"video_id": "same-video"}]},
+            ]
+        },
+    )
+    monkeypatch.setattr(sygnote, "get_ytmusic", lambda: fake)
+
+    request = sygnote.CreateRequest(
+        import_id=import_id,
+        playlist_index=0,
+        name="Repeat test",
+        selected=[
+            {"index": 0, "video_id": "same-video"},
+            {"index": 1, "video_id": "same-video"},
+        ],
+    )
+    result = sygnote.create_playlist(request)
+
+    assert fake.created == ("Repeat test", "Imported with Sygnote", "PRIVATE")
+    assert fake.batches == [("PL_test", ["same-video", "same-video"], True)]
+    assert result["count"] == 2
+    assert result["privacy"] == "PRIVATE"
