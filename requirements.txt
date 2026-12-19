@@ -1,5 +1,5 @@
 fastapi>=0.115,<1
 uvicorn[standard]>=0.30,<1
-yt musicapi>=1.12.4,<1.13
+ytmusicapi>=1.12.4,<1.13
 rapidfuzz>=3.9,<4
 python-multipart>=0.0.9,<1
