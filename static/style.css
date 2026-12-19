@@ -70,3 +70,64 @@ details>code{display:block;padding:12px;margin:10px 0}
 .notice.error{border-color:#69443d;background:#211715;color:#e5a193}
 footer{display:flex;justify-content:space-between;border-top:1px solid #293127;padding:20px 0 30px;color:#758070;font-size:9px}
 @media(max-width:600px){.shell{padding:0 17px}.topbar{height:68px}.local{font-size:8px}main{padding:42px 0 34px}h1{letter-spacing:-3px}.panel{padding:18px}.file-types{font-size:8px}.track{gap:9px}.match-tag{font-size:8px}footer{font-size:8px;gap:10px}}
+
+
+/* Playlist picker and manual result selection */
+.playlist-name select,
+.candidate-select {
+  width: 100%;
+  min-width: 0;
+  background: #0e130e;
+  border: 1px solid #344132;
+  border-radius: 8px;
+  padding: 11px 12px;
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  outline: none;
+}
+.playlist-name select:focus,
+.candidate-select:focus {
+  border-color: var(--green);
+}
+.playlist-picker .playlist-name {
+  margin-bottom: 16px;
+}
+.track-controls {
+  display: flex;
+  flex: 0 1 310px;
+  min-width: 190px;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 7px;
+}
+.candidate-select {
+  width: 100%;
+  max-width: 310px;
+  padding: 8px 9px;
+  font-size: 10px;
+}
+.track-controls .match-tag {
+  text-align: right;
+}
+@media(max-width:680px) {
+  .track {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .track-main {
+    flex-basis: calc(100% - 44px);
+  }
+  .track-controls {
+    flex-basis: 100%;
+    min-width: 0;
+    padding-left: 27px;
+    align-items: stretch;
+  }
+  .candidate-select {
+    max-width: none;
+  }
+  .track-controls .match-tag {
+    text-align: left;
+  }
+}
