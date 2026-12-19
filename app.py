@@ -463,7 +463,15 @@ def manual_search(import_id: str, playlist_index: int, track_index: int, q: str 
             "result_type": clean(candidate.get("resultType")) or ("Vídeoclipe" if mode == "videos" else "Resultado"),
         })
     candidates.sort(key=lambda item: item["score"], reverse=True)
-    return {"query": search_query, "mode": mode, "candidates": candidates[:10]}
+    visible = candidates[:10]
+    # Permit the user-selected manual result in the playlist creation endpoint.
+    playlist_matches = matches.setdefault(import_id, {}).setdefault(playlist_index, [])
+    while len(playlist_matches) <= track_index:
+        playlist_matches.append({"index": len(playlist_matches), "candidates": []})
+    allowed = playlist_matches[track_index].setdefault("candidates", [])
+    known_ids = {item["video_id"] for item in allowed}
+    allowed.extend(item for item in visible if item["video_id"] not in known_ids)
+    return {"query": search_query, "mode": mode, "candidates": visible}
 
 
 @app.post("/api/create")
