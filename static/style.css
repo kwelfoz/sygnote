@@ -131,3 +131,15 @@ footer{display:flex;justify-content:space-between;border-top:1px solid #293127;p
     text-align: left;
   }
 }
+
+
+/* Confidence review and manual YouTube Music search */
+.match-options,.manual-search{width:100%;border:0;border-top:1px solid #293329;margin-top:7px;padding-top:7px}
+.match-options summary,.manual-search summary{font-size:10px;color:var(--green);font-weight:600}
+.manual-search-line{display:grid;grid-template-columns:minmax(0,1fr) 135px auto;gap:7px;margin-top:9px}
+.manual-search-line input{min-width:0;background:#0e130e;border:1px solid #344132;border-radius:7px;padding:8px;color:var(--text);font:10px Manrope,sans-serif}
+.manual-search-line .candidate-select{max-width:none}
+.manual-search-line button{white-space:nowrap}
+.manual-results{margin-top:8px}
+.manual-results .candidate-select{max-width:none}
+@media(max-width:600px){.manual-search-line{grid-template-columns:1fr 1fr}.manual-search-line input{grid-column:1/-1}.manual-search-line button{grid-column:1/-1;text-align:left}}
