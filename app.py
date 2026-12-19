@@ -281,11 +281,16 @@ def get_ytmusic() -> YTMusic:
         raise HTTPException(502, "Não foi possível ler browser.json. Volta a configurar a autenticação.") from exc
 
 
+class SelectedTrack(BaseModel):
+    index: int = Field(ge=0, lt=MAX_TRACKS)
+    video_id: str = Field(min_length=1, max_length=64)
+
+
 class CreateRequest(BaseModel):
     import_id: str
     playlist_index: int = Field(default=0, ge=0)
     name: str = Field(min_length=1, max_length=100)
-    selected: list[str] = Field(default_factory=list, max_length=MAX_TRACKS)
+    selected: list[SelectedTrack] = Field(default_factory=list, max_length=MAX_TRACKS)
 
 
 @app.get("/")
@@ -423,17 +428,12 @@ def create_playlist(request: CreateRequest):
     if not name:
         raise HTTPException(400, "Dá um nome à playlist.")
 
-    selected = set(request.selected)
+    selected_by_index = {item.index: item.video_id for item in request.selected}
     video_ids: list[str] = []
-    for item in playlist_matches:
-        if not item["candidates"]:
-            continue
-        chosen = next(
-            (candidate for candidate in item["candidates"] if candidate["video_id"] in selected),
-            None,
-        )
-        if chosen:
-            video_ids.append(chosen["video_id"])
+    for index, item in enumerate(playlist_matches):
+        chosen_id = selected_by_index.get(index)
+        if chosen_id and any(candidate["video_id"] == chosen_id for candidate in item["candidates"]):
+            video_ids.append(chosen_id)
 
     if not video_ids:
         raise HTTPException(400, "Não há músicas seleccionadas para adicionar.")
