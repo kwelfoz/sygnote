@@ -4,6 +4,7 @@ import csv
 import io
 import json
 import re
+import time
 import uuid
 import zipfile
 from pathlib import Path
@@ -12,56 +13,68 @@ from typing import Any
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from rapidfuzz import fuzz
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 from ytmusicapi import YTMusic
 
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
 AUTH_FILE = ROOT / "browser.json"
 MAX_UPLOAD = 20 * 1024 * 1024
+MAX_UNCOMPRESSED = 40 * 1024 * 1024
+MAX_TRACKS = 300
+MAX_ACTIVE_IMPORTS = 12
 
 app = FastAPI(title="Sygnote", docs_url=None, redoc_url=None)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+# The uploaded tracks and match results live only in this process's memory.
 imports: dict[str, list[dict[str, Any]]] = {}
-matches: dict[str, list[dict[str, Any]]] = {}
+matches: dict[str, dict[int, list[dict[str, Any]]]] = {}
 
 
 def clean(value: Any) -> str:
     if value is None:
         return ""
     if isinstance(value, list):
-        return ", ".join(str(x) for x in value if x)
+        return ", ".join(clean(x) for x in value if x)
+    if isinstance(value, dict):
+        return clean(value.get("name") or value.get("title") or "")
     return str(value).strip()
 
 
-def first(item: dict, *keys: str) -> str:
-    for key in keys:
-        value = item.get(key)
-        if value not in (None, ""):
+def normalized_key(value: Any) -> str:
+    return re.sub(r"[^a-z0-9]", "", str(value or "").casefold())
+
+
+def first(item: dict[str, Any], *keys: str) -> str:
+    wanted = {normalized_key(key) for key in keys}
+    for key, value in item.items():
+        if normalized_key(key) in wanted and value not in (None, ""):
             return clean(value)
     return ""
-
-
-def track(title: Any, artist: Any = "", album: Any = "", duration: Any = "", uri: Any = "") -> dict:
-    return {
-        "title": clean(title),
-        "artist": clean(artist),
-        "album": clean(album),
-        "duration_ms": parse_duration(duration),
-        "uri": clean(uri),
-    }
 
 
 def parse_duration(value: Any) -> int | None:
     if value in (None, ""):
         return None
-    try:
-        n = int(float(value))
-        return n if n > 0 else None
-    except (TypeError, ValueError):
-        pass
+    if isinstance(value, (int, float)):
+        number = float(value)
+        if number <= 0:
+            return None
+        # Spotify exports normally use milliseconds; some JSON exports use seconds.
+        return int(number if number > 10_000 else number * 1000)
     text = str(value).strip()
+    if not text:
+        return None
+    try:
+        number = float(text)
+        if number > 0:
+            return int(number if number > 10_000 else number * 1000)
+    except ValueError:
+        pass
     parts = text.split(":")
     try:
         seconds = sum(int(part) * (60 ** (len(parts) - i - 1)) for i, part in enumerate(parts))
@@ -70,116 +83,209 @@ def parse_duration(value: Any) -> int | None:
         return None
 
 
-def normalize_csv(text: str) -> list[dict]:
-    sample = text[:8192]
+def normalize_artist(value: Any) -> str:
+    if isinstance(value, list):
+        names = []
+        for artist in value:
+            if isinstance(artist, dict):
+                name = clean(artist.get("name") or artist.get("artistName"))
+            else:
+                name = clean(artist)
+            if name:
+                names.append(name)
+        return ", ".join(names)
+    if isinstance(value, dict):
+        return clean(value.get("name") or value.get("artistName"))
+    return clean(value)
+
+
+def make_track(title: Any, artist: Any = "", album: Any = "", duration: Any = "", uri: Any = "") -> dict[str, Any] | None:
+    clean_title = clean(title)
+    if not clean_title:
+        return None
+    if isinstance(album, dict):
+        album = album.get("name") or album.get("albumName") or ""
+    return {
+        "title": clean_title,
+        "artist": normalize_artist(artist),
+        "album": clean(album),
+        "duration_ms": parse_duration(duration),
+        "uri": clean(uri),
+    }
+
+
+def extract_track(value: Any) -> dict[str, Any] | None:
+    if not isinstance(value, dict):
+        return None
+    candidate = value
+    for wrapper in ("track", "item"):
+        nested = value.get(wrapper)
+        if isinstance(nested, dict):
+            candidate = nested
+            break
+
+    artist = (
+        candidate.get("artists")
+        or candidate.get("artistName")
+        or candidate.get("artist_name")
+        or candidate.get("artist")
+        or candidate.get("Artist Name(s)")
+        or ""
+    )
+    title = first(candidate, "trackName", "track_name", "Track Name", "title")
+    if not title:
+        # A plain "name" is only a track title when artist metadata is also present.
+        if artist:
+            title = first(candidate, "name")
+    if not title:
+        return None
+
+    album = candidate.get("albumName") or candidate.get("album_name") or candidate.get("album") or ""
+    duration = (
+        candidate.get("duration_ms")
+        or candidate.get("durationMs")
+        or candidate.get("trackDurationMs")
+        or candidate.get("duration")
+    )
+    uri = candidate.get("trackUri") or candidate.get("track_uri") or candidate.get("uri") or ""
+    return make_track(title, artist, album, duration, uri)
+
+
+def collect_tracks(value: Any) -> list[dict[str, Any]]:
+    found: list[dict[str, Any]] = []
+
+    def walk(node: Any) -> None:
+        if isinstance(node, dict):
+            parsed = extract_track(node)
+            if parsed:
+                found.append(parsed)
+                return
+            for child in node.values():
+                if isinstance(child, (dict, list)):
+                    walk(child)
+        elif isinstance(node, list):
+            for child in node:
+                walk(child)
+
+    walk(value)
+    return found
+
+
+def playlist_name(value: Any, fallback: str) -> str:
+    if isinstance(value, dict):
+        return first(value, "playlistName", "playlist_name", "name", "title") or fallback
+    return fallback
+
+
+def parse_csv_bytes(data: bytes, fallback_name: str) -> list[dict[str, Any]]:
     try:
-        dialect = csv.Sniffer().sniff(sample, delimiters=",;\t")
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = data.decode("cp1252", errors="replace")
+
+    try:
+        dialect = csv.Sniffer().sniff(text[:8192], delimiters=",;\t")
     except csv.Error:
         dialect = csv.excel
+
     reader = csv.DictReader(io.StringIO(text), dialect=dialect)
-    rows = []
+    rows: list[dict[str, Any]] = []
     for raw in reader:
-        row = {str(k or "").strip().lower(): v for k, v in raw.items()}
-        title = first(row, "track name", "track", "title", "song name", "name")
-        artist = first(row, "artist name(s)", "artist names", "artist", "artists", "artist name")
-        if title and title.lower() not in {"track name", "title"}:
-            rows.append(track(title, artist, first(row, "album name", "album"), first(row, "duration (ms)", "duration", "length"), first(row, "track uri", "uri", "spotify track uri")))
+        row = {str(key or "").strip(): value for key, value in raw.items()}
+        parsed = make_track(
+            first(row, "Track Name", "Track", "Title", "Song Name", "Name"),
+            first(row, "Artist Name(s)", "Artist Names", "Artist", "Artists", "Artist Name"),
+            first(row, "Album Name", "Album"),
+            first(row, "Track Duration (ms)", "Duration (ms)", "Duration", "Length"),
+            first(row, "Track URI", "Spotify Track URI", "URI"),
+        )
+        if parsed:
+            rows.append(parsed)
     return rows
 
 
-def walk_json(value: Any, found: list[dict]) -> None:
-    if isinstance(value, dict):
-        # Spotify account-data playlist export format
-        title = first(value, "trackName", "track_name", "name") if any(k in value for k in ("trackName", "track_name")) else ""
-        artist = first(value, "artistName", "artist_name", "artist")
-        if title and (artist or "trackUri" in value or "track_uri" in value):
-            found.append(track(title, artist, first(value, "albumName", "album_name", "album"), first(value, "duration", "durationMs", "duration_ms"), first(value, "trackUri", "track_uri")))
-        # Export formats that wrap a track object
-        for key in ("track", "item"):
-            child = value.get(key)
-            if isinstance(child, dict):
-                title2 = first(child, "name", "title", "trackName")
-                if title2:
-                    artists = child.get("artists") or child.get("artist") or child.get("artistName")
-                    if isinstance(artists, list):
-                        artists = [a.get("name", "") if isinstance(a, dict) else a for a in artists]
-                    album = child.get("album", "")
-                    if isinstance(album, dict):
-                        album = album.get("name", "")
-                    found.append(track(title2, artists, album, child.get("duration_ms") or child.get("durationMs"), child.get("uri")))
-        for child in value.values():
-            if isinstance(child, (dict, list)):
-                walk_json(child, found)
-    elif isinstance(value, list):
-        for child in value:
-            walk_json(child, found)
-
-
-def parse_json_bytes(data: bytes) -> list[dict]:
+def parse_json_playlists(data: bytes, fallback_name: str) -> list[dict[str, Any]]:
     try:
         payload = json.loads(data.decode("utf-8-sig"))
     except (UnicodeDecodeError, json.JSONDecodeError):
         return []
-    found: list[dict] = []
-    walk_json(payload, found)
-    return found
+
+    raw_playlists: list[Any]
+    if isinstance(payload, dict) and isinstance(payload.get("playlists"), list):
+        raw_playlists = payload["playlists"]
+    elif isinstance(payload, dict) and isinstance(payload.get("playlist"), dict):
+        raw_playlists = [payload["playlist"]]
+    else:
+        raw_playlists = [payload]
+
+    parsed_playlists: list[dict[str, Any]] = []
+    for index, raw in enumerate(raw_playlists, start=1):
+        rows = collect_tracks(raw)
+        if rows:
+            name = playlist_name(raw, fallback_name if len(raw_playlists) == 1 else f"{fallback_name} {index}")
+            parsed_playlists.append({"name": name, "tracks": rows})
+    return parsed_playlists
 
 
-def parse_upload(filename: str, data: bytes) -> list[dict]:
-    suffix = Path(filename).suffix.lower()
+def parse_upload(filename: str, data: bytes) -> list[dict[str, Any]]:
+    suffix = Path(filename).suffix.casefold()
+    fallback_name = Path(filename).stem.replace("_", " ").strip() or "Playlist"
+
     if suffix == ".csv":
-        try:
-            return normalize_csv(data.decode("utf-8-sig"))
-        except UnicodeDecodeError:
-            return normalize_csv(data.decode("cp1252", errors="replace"))
+        rows = parse_csv_bytes(data, fallback_name)
+        return [{"name": fallback_name, "tracks": rows}] if rows else []
+
     if suffix == ".json":
-        return parse_json_bytes(data)
+        return parse_json_playlists(data, fallback_name)
+
     if suffix == ".zip" or data[:2] == b"PK":
-        all_tracks: list[dict] = []
+        playlists: list[dict[str, Any]] = []
         try:
             with zipfile.ZipFile(io.BytesIO(data)) as archive:
                 total_uncompressed = 0
                 for info in archive.infolist():
-                    # Only inspect JSON playlist exports; never extract archive paths.
-                    if info.is_dir() or not info.filename.lower().endswith(".json"):
+                    if info.is_dir():
                         continue
-                    name = Path(info.filename).name.lower()
-                    if "playlist" not in name:
+                    member_suffix = Path(info.filename).suffix.casefold()
+                    if member_suffix not in {".json", ".csv"}:
+                        continue
+                    if "playlist" not in Path(info.filename).name.casefold():
                         continue
                     total_uncompressed += info.file_size
-                    # Protect against ZIP bombs and unexpectedly large archives.
-                    if info.file_size > MAX_UPLOAD or total_uncompressed > 40 * 1024 * 1024:
+                    if info.file_size > MAX_UPLOAD or total_uncompressed > MAX_UNCOMPRESSED:
                         raise HTTPException(413, "O conteúdo descomprimido do ZIP excede o limite de segurança.")
-                    all_tracks.extend(parse_json_bytes(archive.read(info)))
-        except zipfile.BadZipFile:
-            raise HTTPException(400, "O ZIP não parece ser válido.")
-        return all_tracks
+                    member_data = archive.read(info)
+                    member_name = Path(info.filename).stem.replace("_", " ").strip() or fallback_name
+                    if member_suffix == ".csv":
+                        rows = parse_csv_bytes(member_data, member_name)
+                        if rows:
+                            playlists.append({"name": member_name, "tracks": rows})
+                    else:
+                        playlists.extend(parse_json_playlists(member_data, member_name))
+        except zipfile.BadZipFile as exc:
+            raise HTTPException(400, "O ZIP não parece ser válido.") from exc
+        return playlists
+
     raise HTTPException(415, "Formato não suportado. Usa CSV, JSON ou ZIP.")
 
 
-def dedupe(rows: list[dict]) -> list[dict]:
-    result, seen = [], set()
-    for row in rows:
-        key = (row["title"].casefold(), row["artist"].casefold(), row["album"].casefold())
-        if row["title"] and key not in seen:
-            seen.add(key)
-            result.append(row)
-    return result
-
-
 def get_ytmusic() -> YTMusic:
-    if not AUTH_FILE.exists():
-        raise HTTPException(409, "Falta configurar a ligação ao YouTube Music. Consulta a secção Ligar à conta.")
+    if not AUTH_FILE.is_file():
+        raise HTTPException(
+            409,
+            "Falta configurar a ligação ao YouTube Music. Consulta «Como ligar a minha conta» na página.",
+        )
     try:
         return YTMusic(str(AUTH_FILE))
     except Exception as exc:
-        raise HTTPException(502, f"Não foi possível autenticar no YouTube Music: {exc}") from exc
+        raise HTTPException(502, "Não foi possível ler browser.json. Volta a configurar a autenticação.") from exc
 
 
 class CreateRequest(BaseModel):
     import_id: str
-    name: str
-    selected: list[str]
+    playlist_index: int = Field(default=0, ge=0)
+    name: str = Field(min_length=1, max_length=100)
+    selected: list[str] = Field(default_factory=list, max_length=MAX_TRACKS)
 
 
 @app.get("/")
@@ -189,86 +295,178 @@ def home():
 
 @app.get("/api/status")
 def status():
-    return {"connected": AUTH_FILE.exists()}
+    return {"connected": AUTH_FILE.is_file()}
 
 
 @app.post("/api/import")
 async def import_playlist(file: UploadFile = File(...)):
+    filename = file.filename or "playlist"
     data = await file.read(MAX_UPLOAD + 1)
     if len(data) > MAX_UPLOAD:
         raise HTTPException(413, "O ficheiro excede o limite de 20 MB.")
-    rows = dedupe(parse_upload(file.filename or "playlist", data))
-    if not rows:
-        raise HTTPException(400, "Não encontrei músicas neste ficheiro. Confirma se exportaste uma playlist e tenta CSV ou JSON.")
+
+    playlists = parse_upload(filename, data)
+    if not playlists:
+        raise HTTPException(
+            400,
+            "Não encontrei músicas neste ficheiro. Confirma se exportaste uma playlist e tenta CSV ou JSON.",
+        )
+
+    for playlist in playlists:
+        if len(playlist["tracks"]) > MAX_TRACKS:
+            raise HTTPException(
+                413,
+                f'A playlist «{playlist["name"]}» excede o limite de {MAX_TRACKS} faixas nesta versão.',
+            )
+
     import_id = str(uuid.uuid4())
-    imports[import_id] = rows
-    return {"import_id": import_id, "count": len(rows), "tracks": rows[:5], "suggested_name": Path(file.filename or "Playlist").stem}
+    imports[import_id] = playlists
+    matches.pop(import_id, None)
+
+    while len(imports) > MAX_ACTIVE_IMPORTS:
+        oldest_id = next(iter(imports))
+        imports.pop(oldest_id, None)
+        matches.pop(oldest_id, None)
+
+    return {
+        "import_id": import_id,
+        "playlists": [
+            {"index": index, "name": playlist["name"], "count": len(playlist["tracks"])}
+            for index, playlist in enumerate(playlists)
+        ],
+    }
 
 
 @app.post("/api/preview/{import_id}")
-def preview(import_id: str):
-    rows = imports.get(import_id)
-    if rows is None:
+def preview(import_id: str, playlist_index: int = 0):
+    imported = imports.get(import_id)
+    if imported is None:
         raise HTTPException(404, "Importação não encontrada. Importa o ficheiro novamente.")
+    if playlist_index < 0 or playlist_index >= len(imported):
+        raise HTTPException(400, "A playlist seleccionada não existe neste ficheiro.")
+
     yt = get_ytmusic()
-    output = []
+    try:
+        yt.get_library_playlists(limit=1)
+    except Exception as exc:
+        raise HTTPException(
+            502,
+            "A ligação ao YouTube Music falhou. Volta a configurar browser.json e confirma que a sessão continua válida.",
+        ) from exc
+
+    rows = imported[playlist_index]["tracks"]
+    output: list[dict[str, Any]] = []
     for index, row in enumerate(rows):
-        query = " ".join(x for x in (row["title"], row["artist"]) if x)
+        query = " ".join(part for part in (row["title"], row["artist"]) if part)
         try:
             results = yt.search(query, filter="songs", limit=8)
-        except Exception:
-            results = []
-        best, best_score = None, 0
-        for candidate in results:
+        except Exception as exc:
+            raise HTTPException(
+                502,
+                f'A pesquisa falhou na faixa «{row["title"]}». Confirma a ligação e tenta novamente.',
+            ) from exc
+
+        candidates: list[dict[str, Any]] = []
+        for candidate in results or []:
+            video_id = candidate.get("videoId")
+            if not video_id:
+                continue
             candidate_title = clean(candidate.get("title"))
-            candidate_artists = ", ".join(a.get("name", "") for a in candidate.get("artists", []) if isinstance(a, dict))
+            candidate_artists = normalize_artist(candidate.get("artists") or candidate.get("artist") or "")
             title_score = fuzz.token_set_ratio(row["title"], candidate_title)
             artist_score = fuzz.token_set_ratio(row["artist"], candidate_artists) if row["artist"] else 70
             score = title_score * 0.72 + artist_score * 0.28
-            if row["duration_ms"] and candidate.get("duration_seconds"):
-                delta = abs(row["duration_ms"] / 1000 - candidate["duration_seconds"])
+
+            candidate_duration = candidate.get("duration_seconds")
+            if row["duration_ms"] and candidate_duration:
+                delta = abs(row["duration_ms"] / 1000 - float(candidate_duration))
                 score -= min(delta * 0.8, 15)
-            if score > best_score:
-                best, best_score = candidate, score
-        if best and best_score >= 48:
-            output.append({
-                "index": index,
-                "source": row,
-                "match": {
-                    "title": best.get("title", ""),
-                    "artists": ", ".join(a.get("name", "") for a in best.get("artists", []) if isinstance(a, dict)),
-                    "video_id": best.get("videoId"),
-                    "score": round(best_score),
-                },
-                "matched": bool(best.get("videoId")),
+
+            candidates.append({
+                "title": candidate_title,
+                "artists": candidate_artists,
+                "video_id": str(video_id),
+                "score": max(0, min(100, round(score))),
+                "duration": clean(candidate.get("duration")),
             })
-        else:
-            output.append({"index": index, "source": row, "match": None, "matched": False})
-    matches[import_id] = output
-    return {"tracks": output, "matched": sum(1 for x in output if x["matched"]), "total": len(output)}
+
+        candidates.sort(key=lambda item: item["score"], reverse=True)
+        best = candidates[0] if candidates else None
+        is_match = bool(best and best["score"] >= 48)
+        output.append({
+            "index": index,
+            "source": row,
+            "candidates": candidates[:5],
+            "match": best if is_match else None,
+            "matched": is_match,
+        })
+        time.sleep(0.08)
+
+    matches.setdefault(import_id, {})[playlist_index] = output
+    return {
+        "tracks": output,
+        "matched": sum(1 for item in output if item["matched"]),
+        "total": len(output),
+    }
 
 
 @app.post("/api/create")
 def create_playlist(request: CreateRequest):
-    if request.import_id not in matches:
-        raise HTTPException(409, "Primeiro tens de analisar as correspondências.")
+    imported = imports.get(request.import_id)
+    playlist_matches = matches.get(request.import_id, {}).get(request.playlist_index)
+    if imported is None or playlist_matches is None:
+        raise HTTPException(409, "Primeiro tens de analisar as correspondências desta playlist.")
+    if request.playlist_index >= len(imported):
+        raise HTTPException(400, "A playlist seleccionada já não está disponível.")
+
     name = request.name.strip()
     if not name:
         raise HTTPException(400, "Dá um nome à playlist.")
+
     selected = set(request.selected)
-    video_ids = []
-    for item in matches[request.import_id]:
-        if item["matched"] and item["match"] and item["match"]["video_id"] in selected:
-            video_ids.append(item["match"]["video_id"])
+    video_ids: list[str] = []
+    for item in playlist_matches:
+        if not item["candidates"]:
+            continue
+        chosen = next(
+            (candidate for candidate in item["candidates"] if candidate["video_id"] in selected),
+            None,
+        )
+        if chosen:
+            video_ids.append(chosen["video_id"])
+
     if not video_ids:
         raise HTTPException(400, "Não há músicas seleccionadas para adicionar.")
+
     yt = get_ytmusic()
     try:
         playlist_id = yt.create_playlist(name, "Imported with Sygnote", privacy_status="PRIVATE")
-        yt.add_playlist_items(playlist_id, video_ids)
+        if not isinstance(playlist_id, str) or not playlist_id:
+            raise RuntimeError("O YouTube Music não devolveu um ID de playlist válido.")
+
+        added = 0
+        for start in range(0, len(video_ids), 50):
+            batch = video_ids[start : start + 50]
+            result = yt.add_playlist_items(playlist_id, batch, duplicates=True)
+            if isinstance(result, dict) and result.get("error"):
+                raise RuntimeError("O YouTube Music devolveu um erro ao adicionar um grupo de músicas.")
+            added += len(batch)
     except Exception as exc:
-        raise HTTPException(502, f"O YouTube Music não conseguiu criar a playlist: {exc}") from exc
-    return {"url": f"https://music.youtube.com/playlist?list={playlist_id}", "count": len(video_ids), "name": name}
+        if "playlist_id" in locals() and isinstance(playlist_id, str) and playlist_id:
+            url = f"https://music.youtube.com/playlist?list={playlist_id}"
+            raise HTTPException(
+                502,
+                f"A playlist foi criada, mas ocorreu um erro ao adicionar as músicas. Abre {url} e confirma o conteúdo.",
+            ) from exc
+        raise HTTPException(502, "O YouTube Music não conseguiu criar a playlist. Confirma a ligação e tenta novamente.") from exc
+
+    return {
+        "url": f"https://music.youtube.com/playlist?list={playlist_id}",
+        "count": added,
+        "name": name,
+        "privacy": "PRIVATE",
+        "description": "Imported with Sygnote",
+    }
 
 
 if __name__ == "__main__":
