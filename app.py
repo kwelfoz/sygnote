@@ -397,13 +397,16 @@ def preview(import_id: str, playlist_index: int = 0):
 
         candidates.sort(key=lambda item: item["score"], reverse=True)
         best = candidates[0] if candidates else None
-        is_match = bool(best and best["score"] >= 48)
+        confidence = "high" if best and best["score"] >= 90 else "possible" if best and best["score"] >= 75 else "low"
+        auto_selected = confidence == "high"
         output.append({
             "index": index,
             "source": row,
             "candidates": candidates[:5],
-            "match": best if is_match else None,
-            "matched": is_match,
+            "match": best if auto_selected else None,
+            "matched": auto_selected,
+            "auto_selected": auto_selected,
+            "confidence": confidence,
         })
         time.sleep(0.08)
 
@@ -413,6 +416,54 @@ def preview(import_id: str, playlist_index: int = 0):
         "matched": sum(1 for item in output if item["matched"]),
         "total": len(output),
     }
+
+
+@app.get("/api/search/{import_id}/{playlist_index}/{track_index}")
+def manual_search(import_id: str, playlist_index: int, track_index: int, q: str = "", mode: str = "songs"):
+    imported = imports.get(import_id)
+    if imported is None:
+        raise HTTPException(404, "Importação não encontrada. Importa o ficheiro novamente.")
+    if playlist_index < 0 or playlist_index >= len(imported):
+        raise HTTPException(400, "A playlist seleccionada não existe.")
+    rows = imported[playlist_index]["tracks"]
+    if track_index < 0 or track_index >= len(rows):
+        raise HTTPException(400, "A faixa seleccionada não existe.")
+
+    source = rows[track_index]
+    query = q.strip() or " ".join(part for part in (source["title"], source["artist"]) if part)
+    filters = {"songs": ("songs", query), "videos": ("videos", query), "lyrics": ("songs", query + " lyrics")}
+    if mode not in filters:
+        raise HTTPException(400, "Tipo de pesquisa inválido.")
+    search_filter, search_query = filters[mode]
+
+    try:
+        yt = get_ytmusic()
+        results = yt.search(search_query, filter=search_filter, limit=10)
+    except Exception as exc:
+        raise HTTPException(502, "A pesquisa manual falhou. Confirma a ligação ao YouTube Music.") from exc
+
+    candidates = []
+    for candidate in results or []:
+        video_id = candidate.get("videoId")
+        if not video_id:
+            continue
+        title = clean(candidate.get("title"))
+        artists = normalize_artist(candidate.get("artists") or candidate.get("artist") or "")
+        score = fuzz.token_set_ratio(source["title"], title) * 0.72
+        score += (fuzz.token_set_ratio(source["artist"], artists) if source["artist"] else 70) * 0.28
+        duration = candidate.get("duration_seconds")
+        if source["duration_ms"] and duration:
+            score -= min(abs(source["duration_ms"] / 1000 - float(duration)) * 0.8, 15)
+        candidates.append({
+            "title": title,
+            "artists": artists,
+            "video_id": str(video_id),
+            "score": max(0, min(100, round(score))),
+            "duration": clean(candidate.get("duration")),
+            "result_type": clean(candidate.get("resultType")) or ("Vídeoclipe" if mode == "videos" else "Resultado"),
+        })
+    candidates.sort(key=lambda item: item["score"], reverse=True)
+    return {"query": search_query, "mode": mode, "candidates": candidates[:10]}
 
 
 @app.post("/api/create")
