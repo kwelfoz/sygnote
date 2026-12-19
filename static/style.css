@@ -1,0 +1,72 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap');
+
+:root{color-scheme:dark;--bg:#0d100d;--panel:#141914;--panel2:#1a211a;--line:#283128;--text:#edf1e9;--muted:#929c90;--green:#a4c47a;--green2:#789c53;--red:#e18b7d}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 50% -20%,#253221 0,transparent 48%),var(--bg);color:var(--text);font-family:Manrope,system-ui,sans-serif;min-height:100vh}
+.shell{max-width:900px;margin:auto;padding:0 28px}
+.topbar{height:82px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #293127}
+.brand{display:flex;gap:11px;align-items:center;color:var(--text);text-decoration:none;font-size:19px;font-weight:800;letter-spacing:-.8px}
+.brand-mark{display:grid;place-items:center;width:30px;height:30px;background:var(--green);color:#11170d;border-radius:9px;font-size:17px}
+.dot{color:var(--green)}
+.local,.eyebrow,.step,.file-types,.tiny,.playlist-name label,footer,.connection-state{font-family:"DM Mono",monospace;letter-spacing:.08em}
+.local{font-size:10px;color:var(--muted);display:flex;gap:9px;align-items:center}
+.local i,.connection-state i{width:7px;height:7px;border-radius:50%;background:var(--green);display:inline-block;box-shadow:0 0 12px #a4c47a88}
+main{padding:62px 0 50px}
+.hero{max-width:650px;margin-bottom:43px}
+.eyebrow{font-size:10px;color:var(--green);display:flex;gap:12px;align-items:center}
+.line{width:25px;height:1px;background:var(--green)}
+h1{font-size:clamp(48px,8vw,76px);line-height:1.04;letter-spacing:-5px;margin:22px 0 18px;font-weight:800}
+h1 em{font-style:normal;color:var(--green)}
+.intro{color:#aab3a5;line-height:1.75;max-width:510px;font-size:15px}
+.panel{background:linear-gradient(145deg,#171e17,#121712);border:1px solid var(--line);border-radius:16px;padding:25px;margin:18px 0}
+.section-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:22px}
+.section-head>div{display:flex;align-items:center;gap:12px}
+.step{font-size:11px;color:var(--green);border:1px solid #3b4b34;border-radius:6px;padding:6px 8px}
+h2{font-size:16px;margin:0;font-weight:700;letter-spacing:-.3px}
+.file-types,.count{font-size:10px;color:var(--muted)}
+.dropzone{min-height:190px;border:1px dashed #465541;border-radius:12px;background:#111711;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;cursor:pointer;transition:.2s}
+.dropzone:hover,.dropzone.drag{border-color:var(--green);background:#192218}
+.dropzone input{display:none}
+.upload-icon{font-size:24px;color:var(--green);border:1px solid #43543a;border-radius:10px;width:43px;height:43px;display:grid;place-items:center;margin-bottom:3px}
+.dropzone strong{font-size:14px}
+.muted{color:var(--muted);font-size:12px;line-height:1.7}
+.dropzone .muted{font-size:12px}
+.tiny{font-size:9px;color:#758070;margin-top:8px}
+.file-status{font-size:12px;color:var(--green);margin-top:13px;min-height:0}
+.hidden{display:none}
+.playlist-name{display:grid;gap:8px;margin:0 0 22px}
+.playlist-name label{font-size:9px;color:var(--muted)}
+input[type=text],.playlist-name input{background:#0e130e;border:1px solid #344132;border-radius:8px;padding:13px 14px;color:var(--text);font:inherit;font-size:13px;outline:none}
+.playlist-name input:focus{border-color:var(--green)}
+.review-tools{display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:11px;padding:12px 0;border-top:1px solid var(--line)}
+.text-button{border:0;background:none;color:var(--green);font:inherit;font-size:11px;cursor:pointer}
+.track-list{display:grid;gap:7px;max-height:420px;overflow:auto;padding-right:4px;margin-bottom:20px}
+.track{display:flex;align-items:center;gap:12px;background:#101610;border:1px solid #242e24;border-radius:9px;padding:11px 12px}
+.track input{accent-color:var(--green);width:15px;height:15px;flex:none}
+.track-main{min-width:0;flex:1}
+.track-title{font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.track-sub{font-size:10px;color:var(--muted);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.match-tag{font:9px "DM Mono",monospace;color:var(--green);white-space:nowrap}
+.match-tag.no{color:var(--red)}
+.primary{border:0;border-radius:9px;background:var(--green);color:#10170d;font:700 12px Manrope,sans-serif;padding:14px 18px;cursor:pointer;transition:.18s}
+.primary:hover:not(:disabled){background:#b9d995;transform:translateY(-1px)}
+.primary:disabled{opacity:.4;cursor:not-allowed}
+.primary span{margin-left:8px}
+.wide{width:100%}
+.footnote{color:var(--muted);font-size:10px;text-align:center;margin:12px 0 0}
+.connection{padding-bottom:20px}
+.connection .section-head{margin-bottom:9px}
+.connection-state{font-size:9px;color:var(--muted);display:flex;gap:8px;align-items:center}
+.connection-state.off i{background:#b78357;box-shadow:none}
+details{border-top:1px solid var(--line);margin-top:17px;padding-top:14px}
+summary{font-size:12px;cursor:pointer;color:var(--green);font-weight:700}
+ol{color:#aab3a5;font-size:11px;line-height:1.8;padding-left:19px}
+a{color:var(--green)}
+code{font:10px "DM Mono",monospace;color:#c7d7b6;background:#0b100b;border:1px solid #293329;border-radius:5px;padding:3px 5px;overflow-wrap:anywhere}
+details>code{display:block;padding:12px;margin:10px 0}
+.warning{font-size:10px;color:#d9a18b;line-height:1.6}
+.notice{display:none;border:1px solid #3a4b34;background:#182218;border-radius:9px;padding:13px 15px;color:var(--green);font-size:12px;line-height:1.6;margin-top:16px}
+.notice.show{display:block}
+.notice.error{border-color:#69443d;background:#211715;color:#e5a193}
+footer{display:flex;justify-content:space-between;border-top:1px solid #293127;padding:20px 0 30px;color:#758070;font-size:9px}
+@media(max-width:600px){.shell{padding:0 17px}.topbar{height:68px}.local{font-size:8px}main{padding:42px 0 34px}h1{letter-spacing:-3px}.panel{padding:18px}.file-types{font-size:8px}.track{gap:9px}.match-tag{font-size:8px}footer{font-size:8px;gap:10px}}
