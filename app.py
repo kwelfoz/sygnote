@@ -290,7 +290,7 @@ class CreateRequest(BaseModel):
     import_id: str
     playlist_index: int = Field(default=0, ge=0)
     name: str = Field(min_length=1, max_length=100)
-    selected: list[SelectedTrack] = Field(default_factory=list, max_length=MAX_TRACKS)
+    selected: list[SelectedTrack] = Field(default_factory=list)
 
 
 @app.get("/")
@@ -428,6 +428,9 @@ def create_playlist(request: CreateRequest):
     if not name:
         raise HTTPException(400, "Dá um nome à playlist.")
 
+    if len(request.selected) > MAX_TRACKS:
+        raise HTTPException(400, f"Não podes seleccionar mais de {MAX_TRACKS} faixas de uma vez.")
+
     selected_by_index = {item.index: item.video_id for item in request.selected}
     video_ids: list[str] = []
     for index, item in enumerate(playlist_matches):
@@ -448,8 +451,14 @@ def create_playlist(request: CreateRequest):
         for start in range(0, len(video_ids), 50):
             batch = video_ids[start : start + 50]
             result = yt.add_playlist_items(playlist_id, batch, duplicates=True)
-            if isinstance(result, dict) and result.get("error"):
-                raise RuntimeError("O YouTube Music devolveu um erro ao adicionar um grupo de músicas.")
+            if isinstance(result, dict):
+                status_text = clean(result.get("status")).upper()
+                if result.get("error") or "ERROR" in status_text or "FAIL" in status_text:
+                    raise RuntimeError("O YouTube Music devolveu um erro ao adicionar um grupo de músicas.")
+            elif isinstance(result, str):
+                status_text = result.upper()
+                if "ERROR" in status_text or "FAIL" in status_text or "UNAUTHORIZED" in status_text:
+                    raise RuntimeError("O YouTube Music devolveu um erro ao adicionar um grupo de músicas.")
             added += len(batch)
     except Exception as exc:
         if "playlist_id" in locals() and isinstance(playlist_id, str) and playlist_id:
