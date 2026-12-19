@@ -54,6 +54,7 @@ function renderTracks() {
     checkbox.type = "checkbox";
     checkbox.checked = Boolean(row.matched) && allSelected;
     checkbox.disabled = !row.candidates?.length;
+    checkbox.dataset.index = String(row.index);
     checkbox.dataset.videoId = row.candidates?.[0]?.video_id || "";
 
     const main = document.createElement("div");
