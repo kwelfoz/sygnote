@@ -52,62 +52,127 @@ function renderTracks() {
 
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
-    checkbox.checked = Boolean(row.matched) && allSelected;
-    checkbox.disabled = !row.candidates?.length;
+    checkbox.checked = Boolean(row.auto_selected) && allSelected;
+    checkbox.disabled = !row.selectedVideoId;
     checkbox.dataset.index = String(row.index);
-    checkbox.dataset.videoId = row.candidates?.[0]?.video_id || "";
+    checkbox.dataset.videoId = row.selectedVideoId || "";
 
     const main = document.createElement("div");
     main.className = "track-main";
-
     const title = document.createElement("div");
     title.className = "track-title";
     title.textContent = row.source.title;
-
     const sub = document.createElement("div");
     sub.className = "track-sub";
     const duration = formatDuration(row.source.duration_ms);
     sub.textContent = (row.source.artist || "Artista desconhecido") + (duration ? " · " + duration : "");
-
     main.append(title, sub);
 
     const controls = document.createElement("div");
     controls.className = "track-controls";
-
     const tag = document.createElement("span");
-    tag.className = "match-tag" + (row.matched ? "" : " no");
-    tag.textContent = row.matched
-      ? row.candidates[0].score + "% MATCH"
-      : row.candidates?.length ? "A CONFIRMAR" : "NÃO ENCONTRADA";
+    tag.className = "match-tag" + (row.auto_selected ? "" : " no");
+    tag.textContent = row.auto_selected
+      ? row.candidates[0].score + "% · AUTOMÁTICA"
+      : row.candidates?.length ? (row.confidence === "possible" ? "A CONFIRMAR" : "SEM CORRESPONDÊNCIA FORTE") : "NÃO ENCONTRADA";
+
+    const chooseCandidate = (candidate, label) => {
+      row.selectedVideoId = candidate.video_id;
+      checkbox.dataset.videoId = candidate.video_id;
+      checkbox.disabled = false;
+      checkbox.checked = true;
+      tag.textContent = label || "SELECCIONADA MANUALMENTE";
+      tag.className = "match-tag";
+      updateCreateButton();
+    };
 
     if (row.candidates?.length) {
+      const details = document.createElement("details");
+      details.className = "match-options";
+      const summary = document.createElement("summary");
+      summary.textContent = "Alterar versão (" + row.candidates.length + ")";
       const select = document.createElement("select");
       select.className = "candidate-select";
-      select.setAttribute("aria-label", "Escolher correspondência para " + row.source.title);
-
+      select.setAttribute("aria-label", "Escolher outra versão para " + row.source.title);
       row.candidates.forEach((candidate) => {
         const option = document.createElement("option");
         option.value = candidate.video_id;
         option.textContent = candidateLabel(candidate);
         select.append(option);
       });
-
       select.addEventListener("change", () => {
-        checkbox.dataset.videoId = select.value;
-        checkbox.disabled = false;
-        checkbox.checked = true;
-        tag.textContent = "SELECCIONADA";
-        tag.className = "match-tag";
-        updateCreateButton();
+        const candidate = row.candidates.find((item) => item.video_id === select.value);
+        if (candidate) chooseCandidate(candidate);
       });
-      controls.append(select);
+      details.append(summary, select);
+      controls.append(details);
     }
 
-    controls.append(tag);
+    const manual = document.createElement("details");
+    manual.className = "manual-search";
+    const manualSummary = document.createElement("summary");
+    manualSummary.textContent = "Pesquisar manualmente / outras versões";
+    const searchLine = document.createElement("div");
+    searchLine.className = "manual-search-line";
+    const query = document.createElement("input");
+    query.type = "text";
+    query.value = row.source.title + (row.source.artist ? " " + row.source.artist : "");
+    query.placeholder = "Nome da música ou artista";
+    const mode = document.createElement("select");
+    mode.className = "candidate-select";
+    [["songs","Músicas"],["videos","Videoclipes"],["lyrics","Pesquisar “lyrics”"]].forEach(([value,label]) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      mode.append(option);
+    });
+    const searchButton = document.createElement("button");
+    searchButton.type = "button";
+    searchButton.className = "text-button";
+    searchButton.textContent = "Pesquisar";
+    const resultsBox = document.createElement("div");
+    resultsBox.className = "manual-results";
+    searchButton.addEventListener("click", async () => {
+      searchButton.disabled = true;
+      searchButton.textContent = "A pesquisar…";
+      resultsBox.replaceChildren();
+      try {
+        const params = new URLSearchParams({ q: query.value, mode: mode.value });
+        const result = await api("/api/search/" + encodeURIComponent(importId) + "/" + activePlaylistIndex + "/" + row.index + "?" + params);
+        if (!result.candidates.length) {
+          resultsBox.textContent = "Não apareceram resultados. Experimenta outra pesquisa.";
+        } else {
+          const resultSelect = document.createElement("select");
+          resultSelect.className = "candidate-select";
+          const placeholder = document.createElement("option");
+          placeholder.value = "";
+          placeholder.textContent = "Escolhe um resultado…";
+          resultSelect.append(placeholder);
+          result.candidates.forEach((candidate) => {
+            const option = document.createElement("option");
+            option.value = candidate.video_id;
+            option.textContent = candidateLabel(candidate) + (candidate.result_type ? " · " + candidate.result_type : "");
+            resultSelect.append(option);
+          });
+          resultSelect.addEventListener("change", () => {
+            const candidate = result.candidates.find((item) => item.video_id === resultSelect.value);
+            if (candidate) chooseCandidate(candidate, "ESCOLHIDA MANUALMENTE");
+          });
+          resultsBox.append(resultSelect);
+        }
+      } catch (error) {
+        resultsBox.textContent = error.message;
+      } finally {
+        searchButton.disabled = false;
+        searchButton.textContent = "Pesquisar";
+      }
+    });
+    searchLine.append(query, mode, searchButton);
+    manual.append(manualSummary, searchLine, resultsBox);
+    controls.append(manual, tag);
     card.append(checkbox, main, controls);
     list.append(card);
   });
-
   updateCreateButton();
 }
 function updateCreateButton() {
@@ -132,15 +197,20 @@ async function previewPlaylist(index) {
       "/api/preview/" + encodeURIComponent(importId) + "?playlist_index=" + index,
       { method: "POST" }
     );
-    trackRows = result.tracks;
+    trackRows = result.tracks.map((row) => ({
+      ...row,
+      selectedVideoId: row.auto_selected && row.candidates?.[0] ? row.candidates[0].video_id : ""
+    }));
     allSelected = true;
-    $("review-summary").textContent = result.matched + " de " + result.total + " correspondências encontradas";
-    $("match-count").textContent = result.matched + " / " + result.total + " MATCH";
+    const automatic = trackRows.filter((row) => row.auto_selected).length;
+    const toReview = trackRows.length - automatic;
+    $("review-summary").textContent = automatic + " correspondências fortes automáticas · " + toReview + " para rever";
+    $("match-count").textContent = automatic + " / " + result.total + " AUTOMÁTICAS";
     $("toggle-all").textContent = "Desseleccionar todas";
     renderTracks();
     $("review-panel").scrollIntoView({ behavior: "smooth", block: "start" });
-    if (!result.matched) {
-      notice("Não foram encontradas correspondências automáticas. Confirma a ligação e tenta pesquisar novamente.", true);
+    if (toReview) {
+      notice(toReview + " faixas precisam de confirmação ou pesquisa manual antes de as adicionares.");
     }
   } catch (error) {
     trackRows = [];
