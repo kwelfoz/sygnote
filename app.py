@@ -138,15 +138,18 @@ def parse_upload(filename: str, data: bytes) -> list[dict]:
         all_tracks: list[dict] = []
         try:
             with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                total_uncompressed = 0
                 for info in archive.infolist():
                     # Only inspect JSON playlist exports; never extract archive paths.
                     if info.is_dir() or not info.filename.lower().endswith(".json"):
                         continue
-                    if info.file_size > MAX_UPLOAD:
-                        continue
                     name = Path(info.filename).name.lower()
-                    if "playlist" not in name and "streaminghistory" in name:
+                    if "playlist" not in name:
                         continue
+                    total_uncompressed += info.file_size
+                    # Protect against ZIP bombs and unexpectedly large archives.
+                    if info.file_size > MAX_UPLOAD or total_uncompressed > 40 * 1024 * 1024:
+                        raise HTTPException(413, "O conteúdo descomprimido do ZIP excede o limite de segurança.")
                     all_tracks.extend(parse_json_bytes(archive.read(info)))
         except zipfile.BadZipFile:
             raise HTTPException(400, "O ZIP não parece ser válido.")
