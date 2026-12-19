@@ -94,6 +94,12 @@ function renderTracks() {
       const select = document.createElement("select");
       select.className = "candidate-select";
       select.setAttribute("aria-label", "Escolher outra versão para " + row.source.title);
+      if (!row.auto_selected) {
+        const placeholder = document.createElement("option");
+        placeholder.value = "";
+        placeholder.textContent = "Escolher uma correspondência…";
+        select.append(placeholder);
+      }
       row.candidates.forEach((candidate) => {
         const option = document.createElement("option");
         option.value = candidate.video_id;
