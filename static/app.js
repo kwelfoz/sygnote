@@ -223,8 +223,11 @@ $("toggle-all").addEventListener("click", () => {
 $("create-button").addEventListener("click", async () => {
   clearNotice();
   const selected = [...document.querySelectorAll("#track-list input[type=checkbox]:checked")]
-    .map((input) => input.dataset.videoId)
-    .filter(Boolean);
+    .filter((input) => input.dataset.videoId)
+    .map((input) => ({
+      index: Number(input.dataset.index),
+      video_id: input.dataset.videoId
+    }));
   const button = $("create-button");
   button.disabled = true;
   button.textContent = "A criar playlist…";
