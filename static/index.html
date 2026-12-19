@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10130f">
+  <title>Sygnote — Playlist importer</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <a class="brand" href="/"><span class="brand-mark">S</span><span>sygnote<span class="dot">.</span></span></a>
+      <span class="local"><i></i> A CORRER LOCALMENTE</span>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="eyebrow"><span class="line"></span> PLAYLIST TRANSFER TOOL</div>
+        <h1>A tua música.<br><em>Do teu lado.</em></h1>
+        <p class="intro">Passa as tuas playlists do Spotify para o YouTube Music. Sem serviços intermédios. Sem complicações.</p>
+      </section>
+
+      <section class="panel" id="import-panel">
+        <div class="section-head">
+          <div><span class="step">01</span><h2>Importar playlist</h2></div>
+          <span class="file-types">CSV · JSON · ZIP</span>
+        </div>
+        <label class="dropzone" id="dropzone" for="file-input">
+          <input id="file-input" type="file" accept=".csv,.json,.zip">
+          <span class="upload-icon">↑</span>
+          <strong>Arrasta o ficheiro para aqui</strong>
+          <span class="muted">ou <u>escolhe um ficheiro</u> do teu dispositivo</span>
+          <span class="tiny">Exportify CSV · Spotify JSON · arquivo ZIP do Spotify</span>
+        </label>
+        <div class="file-status" id="file-status" aria-live="polite"></div>
+      </section>
+
+      <section class="panel hidden" id="review-panel">
+        <div class="section-head">
+          <div><span class="step">02</span><h2>Rever correspondências</h2></div>
+          <span class="count" id="match-count"></span>
+        </div>
+        <div class="playlist-name">
+          <label for="playlist-name">NOME DA PLAYLIST</label>
+          <input id="playlist-name" maxlength="100" placeholder="A minha playlist">
+        </div>
+        <div class="review-tools">
+          <span id="review-summary">A preparar…</span>
+          <button class="text-button" id="toggle-all" type="button">Desseleccionar todas</button>
+        </div>
+        <div id="track-list" class="track-list"></div>
+        <button class="primary wide" id="create-button" type="button" disabled>Criar playlist privada <span>↗</span></button>
+        <p class="footnote">A playlist será criada como privada, com a descrição “Imported with Sygnote”.</p>
+      </section>
+
+      <section class="panel connection">
+        <div class="section-head">
+          <div><span class="step">↗</span><h2>Ligação ao YouTube Music</h2></div>
+          <span class="connection-state" id="connection-state"><i></i> por configurar</span>
+        </div>
+        <p class="muted">A autenticação fica guardada apenas no teu computador.</p>
+        <details>
+          <summary>Como ligar a minha conta</summary>
+          <ol>
+            <li>Abre <a href="https://music.youtube.com" target="_blank" rel="noreferrer">YouTube Music</a> no navegador e inicia sessão.</li>
+            <li>No terminal, dentro da pasta Sygnote, executa:</li>
+          </ol>
+          <code>python -c "from ytmusicapi import YTMusic; YTMusic.setup(filepath='browser.json')"</code>
+          <ol start="3">
+            <li>Segue o assistente no terminal e guarda o ficheiro <code>browser.json</code> na pasta do Sygnote.</li>
+            <li>Reinicia o Sygnote. O estado da ligação será actualizado automaticamente.</li>
+          </ol>
+          <p class="warning">Nunca partilhes o ficheiro browser.json. Contém dados de autenticação da tua conta.</p>
+        </details>
+      </section>
+
+      <div class="notice" id="notice" role="status" aria-live="polite"></div>
+    </main>
+
+    <footer><span>SYGNOTE <span class="dot">/</span> OPEN SOURCE</span><span>FEITO PARA A TUA BIBLIOTECA</span></footer>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
