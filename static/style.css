@@ -143,3 +143,10 @@ footer{display:flex;justify-content:space-between;border-top:1px solid #293127;p
 .manual-results{margin-top:8px}
 .manual-results .candidate-select{max-width:none}
 @media(max-width:600px){.manual-search-line{grid-template-columns:1fr 1fr}.manual-search-line input{grid-column:1/-1}.manual-search-line button{grid-column:1/-1;text-align:left}}
+
+
+/* Import destination selector */
+.destination-mode{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 18px;padding:12px 14px;background:#101610;border:1px solid #293329;border-radius:9px}
+.destination-mode label{display:flex;align-items:center;gap:8px;color:#c5cebf;font-size:11px;cursor:pointer}
+.destination-mode input{accent-color:var(--green);margin:0}
+#update-playlist-fields .muted{margin-top:-2px}
