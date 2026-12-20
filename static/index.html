@@ -54,9 +54,18 @@
           <div><span class="step">02</span><h2>Rever correspondências</h2></div>
           <span class="count" id="match-count"></span>
         </div>
-        <div class="playlist-name">
-          <label for="playlist-name">NOME DA PLAYLIST NO YOUTUBE MUSIC</label>
+        <div class="destination-mode" role="group" aria-label="Destino da importação">
+          <label><input type="radio" name="destination-mode" value="create" checked> Criar nova playlist</label>
+          <label><input type="radio" name="destination-mode" value="update"> Actualizar existente</label>
+        </div>
+        <div class="playlist-name" id="new-playlist-fields">
+          <label for="playlist-name">NOME DA NOVA PLAYLIST</label>
           <input id="playlist-name" type="text" maxlength="100" placeholder="A minha playlist" autocomplete="off">
+        </div>
+        <div class="playlist-name hidden" id="update-playlist-fields">
+          <label for="target-playlist">LINK OU ID DA PLAYLIST EXISTENTE</label>
+          <input id="target-playlist" type="text" placeholder="https://music.youtube.com/playlist?list=..." autocomplete="off">
+          <span class="muted">Cola o link de partilha ou apenas o ID que aparece depois de <code>list=</code>.</span>
         </div>
         <div class="review-tools">
           <span id="review-summary">A preparar…</span>
@@ -64,7 +73,7 @@
         </div>
         <div id="track-list" class="track-list"></div>
         <button class="primary wide" id="create-button" type="button" disabled>Criar playlist privada</button>
-        <p class="footnote">A playlist será criada como privada, com a descrição “Imported with Sygnote”. As faixas repetidas são preservadas.</p>
+        <p class="footnote" id="destination-footnote">A nova playlist será criada como privada, com a descrição “Imported with Sygnote”. As faixas repetidas são preservadas.</p>
       </section>
 
       <section class="panel connection">
