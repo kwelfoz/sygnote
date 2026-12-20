@@ -22,7 +22,7 @@ Instala o **Python 3.10 ou superior**. Durante a instalação, activa a opção 
 
 ### 2. Abre a pasta do Sygnote no terminal
 
-Descarrega este repositório e extrai-o para uma pasta.
+Descarrega o [código do Sygnote em ZIP](https://github.com/kwelfoz/sygnote/archive/refs/heads/main.zip) e extrai-o para uma pasta.
 
 Abre essa pasta no Explorador de Ficheiros, clica na barra do endereço, escreve `powershell` e carrega em Enter.
 
@@ -115,7 +115,7 @@ O Sygnote compara as faixas seleccionadas com as que já existem e acrescenta ap
 
 - Não apaga músicas.
 - Não altera a ordem das músicas que já estavam na playlist.
-- Não cria uma segunda cópia da mesma faixa quando voltas a importar o mesmo conteúdo.
+- Não volta a acrescentar o mesmo vídeo quando o respectivo ID já existe na playlist.
 - Se a importação tiver repetições intencionais, acrescenta apenas as repetições que ainda faltarem.
 
 **Nota:** esta actualização é aditiva. Não replica remoções nem mudanças de ordem feitas no Spotify. As faixas novas são acrescentadas ao fim da playlist existente.
