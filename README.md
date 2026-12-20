@@ -109,7 +109,7 @@ Escolhe **Criar nova playlist**, escreve o nome e carrega no botão. A playlist 
 
 ### Actualizar uma playlist existente
 
-Escolhe **Actualizar existente** e cola o link da playlist do YouTube Music ou apenas o ID que aparece depois de `list=`.
+Escolhe **Actualizar existente** e cola o link da playlist do YouTube Music ou apenas o ID que aparece depois de `list=`. A playlist tem de ser tua ou estar disponível para edição pela tua conta.
 
 O Sygnote compara as faixas seleccionadas com as que já existem e acrescenta apenas as que faltam.
 
