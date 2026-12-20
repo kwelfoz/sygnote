@@ -139,3 +139,101 @@ def test_create_request_preserves_selected_duplicate_rows(monkeypatch):
     assert fake.batches == [("PL_test", ["same-video", "same-video"], True)]
     assert result["count"] == 2
     assert result["privacy"] == "PRIVATE"
+
+
+
+def test_update_adds_only_missing_tracks_and_respects_duplicate_counts(monkeypatch):
+    import app as sygnote
+
+    class FakeYTMusic:
+        def __init__(self):
+            self.batches = []
+
+        def get_playlist(self, playlist_id, limit):
+            assert playlist_id == "PL_test123"
+            assert limit is None
+            return {"title": "My existing list", "tracks": [{"videoId": "video-b"}]}
+
+        def add_playlist_items(self, playlist_id, video_ids, duplicates):
+            self.batches.append((playlist_id, video_ids, duplicates))
+            return "STATUS_SUCCEEDED"
+
+    fake = FakeYTMusic()
+    import_id = "update-import"
+    monkeypatch.setitem(sygnote.imports, import_id, [{"name": "Source", "tracks": [{}, {}, {}]}])
+    monkeypatch.setitem(
+        sygnote.matches,
+        import_id,
+        {
+            0: [
+                {"candidates": [{"video_id": "video-a"}]},
+                {"candidates": [{"video_id": "video-b"}]},
+                {"candidates": [{"video_id": "video-b"}]},
+            ]
+        },
+    )
+    monkeypatch.setattr(sygnote, "get_ytmusic", lambda: fake)
+
+    request = sygnote.UpdateRequest(
+        import_id=import_id,
+        playlist_index=0,
+        target_playlist="https://music.youtube.com/playlist?list=PL_test123",
+        selected=[
+            {"index": 0, "video_id": "video-a"},
+            {"index": 1, "video_id": "video-b"},
+            {"index": 2, "video_id": "video-b"},
+        ],
+    )
+    result = sygnote.update_existing_playlist(request)
+
+    assert fake.batches == [("PL_test123", ["video-a", "video-b"], True)]
+    assert result["added"] == 2
+    assert result["already_present"] == 1
+    assert result["name"] == "My existing list"
+
+
+def test_update_does_not_add_tracks_that_are_already_present(monkeypatch):
+    import app as sygnote
+
+    class FakeYTMusic:
+        def __init__(self):
+            self.add_called = False
+
+        def get_playlist(self, playlist_id, limit):
+            return {"title": "Already current", "tracks": [{"videoId": "video-a"}]}
+
+        def add_playlist_items(self, playlist_id, video_ids, duplicates):
+            self.add_called = True
+            return "STATUS_SUCCEEDED"
+
+    fake = FakeYTMusic()
+    import_id = "no-change-import"
+    monkeypatch.setitem(sygnote.imports, import_id, [{"name": "Source", "tracks": [{}]}])
+    monkeypatch.setitem(
+        sygnote.matches,
+        import_id,
+        {0: [{"candidates": [{"video_id": "video-a"}]}]},
+    )
+    monkeypatch.setattr(sygnote, "get_ytmusic", lambda: fake)
+
+    request = sygnote.UpdateRequest(
+        import_id=import_id,
+        target_playlist="PL_test123",
+        selected=[{"index": 0, "video_id": "video-a"}],
+    )
+    result = sygnote.update_existing_playlist(request)
+
+    assert fake.add_called is False
+    assert result["added"] == 0
+    assert result["already_present"] == 1
+
+
+def test_playlist_id_accepts_only_youtube_playlist_links_or_ids():
+    import pytest
+    from fastapi import HTTPException
+    from app import extract_playlist_id
+
+    assert extract_playlist_id("https://music.youtube.com/playlist?list=PL_test123&si=abc") == "PL_test123"
+    assert extract_playlist_id("PL_test123") == "PL_test123"
+    with pytest.raises(HTTPException):
+        extract_playlist_id("https://example.com/playlist?list=PL_test123")
