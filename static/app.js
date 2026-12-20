@@ -181,10 +181,24 @@ function renderTracks() {
   });
   updateCreateButton();
 }
+function destinationMode() {
+  return document.querySelector('input[name="destination-mode"]:checked')?.value || "create";
+}
 function updateCreateButton() {
   const selected = document.querySelectorAll("#track-list input[type=checkbox]:checked").length;
-  $("create-button").disabled = selected === 0;
-  $("create-button").textContent = "Criar playlist privada · " + selected;
+  const updating = destinationMode() === "update";
+  const hasTarget = !updating || $("target-playlist").value.trim().length > 0;
+  $("create-button").disabled = selected === 0 || !hasTarget;
+  $("create-button").textContent = (updating ? "Actualizar playlist · " : "Criar playlist privada · ") + selected;
+}
+function updateDestinationMode() {
+  const updating = destinationMode() === "update";
+  $("new-playlist-fields").classList.toggle("hidden", updating);
+  $("update-playlist-fields").classList.toggle("hidden", !updating);
+  $("destination-footnote").textContent = updating
+    ? "O Sygnote só acrescenta faixas em falta. Não apaga nem reorganiza músicas que já estão na playlist."
+    : "A nova playlist será criada como privada, com a descrição “Imported with Sygnote”. As faixas repetidas são preservadas.";
+  updateCreateButton();
 }
 async function previewPlaylist(index) {
   if (!importId || !importedPlaylists[index]) return;
@@ -305,22 +319,34 @@ $("create-button").addEventListener("click", async () => {
       video_id: input.dataset.videoId
     }));
   const button = $("create-button");
+  const updating = destinationMode() === "update";
   button.disabled = true;
-  button.textContent = "A criar playlist…";
+  button.textContent = updating ? "A actualizar playlist…" : "A criar playlist…";
+
+  const payload = {
+    import_id: importId,
+    playlist_index: activePlaylistIndex,
+    selected
+  };
+  if (updating) {
+    payload.target_playlist = $("target-playlist").value.trim();
+  } else {
+    payload.name = $("playlist-name").value;
+  }
 
   try {
-    const result = await api("/api/create", {
+    const result = await api(updating ? "/api/update" : "/api/create", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        import_id: importId,
-        playlist_index: activePlaylistIndex,
-        name: $("playlist-name").value,
-        selected
-      })
+      body: JSON.stringify(payload)
     });
 
-    notice("Playlist privada criada com " + result.count + " músicas. ");
+    if (updating) {
+      notice("Playlist “" + result.name + "” actualizada: " + result.added +
+        " faixas novas adicionadas; " + result.already_present + " já existiam.");
+    } else {
+      notice("Playlist privada criada com " + result.count + " músicas. ");
+    }
     const link = document.createElement("a");
     link.href = result.url;
     link.target = "_blank";
@@ -330,9 +356,13 @@ $("create-button").addEventListener("click", async () => {
   } catch (error) {
     notice(error.message, true);
   } finally {
-    button.textContent = "Criar playlist privada";
     updateCreateButton();
   }
 });
 
+document.querySelectorAll('input[name="destination-mode"]').forEach((radio) => {
+  radio.addEventListener("change", updateDestinationMode);
+});
+$("target-playlist").addEventListener("input", updateCreateButton);
+updateDestinationMode();
 refreshStatus();
