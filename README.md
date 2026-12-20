@@ -1,110 +1,153 @@
 # Sygnote
 
-**Importa playlists do Spotify para o YouTube Music. Localmente.**
+**Passa playlists do Spotify para o YouTube Music, ou acrescenta músicas a uma playlist que já existe.**
 
-Sygnote lê um ficheiro exportado do Spotify, procura correspondências no YouTube Music e permite rever as versões encontradas antes de criar uma playlist privada.
+O Sygnote corre no teu computador. Não precisas de instalar Node.js, nem de criar uma conta Sygnote.
 
-> Estado: MVP funcional em desenvolvimento.
+## O que faz
 
-## Funcionalidades
+- Lê ficheiros CSV, JSON e ZIP exportados do Spotify.
+- Procura as músicas no YouTube Music e sugere correspondências.
+- Selecciona automaticamente apenas as correspondências fortes.
+- Permite escolher outra versão ou pesquisar manualmente músicas, videoclipes e resultados com “lyrics”.
+- Cria uma playlist privada nova.
+- Actualiza uma playlist existente, acrescentando apenas as faixas que ainda não estão lá.
+- Mantém a ordem e as repetições das faixas seleccionadas na importação.
 
-- Importação de CSV (incluindo Exportify), JSON e ZIP de exportação do Spotify.
-- Escolha individual da playlist quando um arquivo contém várias.
-- Correspondência de músicas por título e artista, com duração como sinal adicional.
-- Até cinco sugestões por faixa para poderes escolher outra versão.
-- Faixas sem resultados ficam identificadas e não são adicionadas automaticamente.
-- Criação de playlists privadas, mantendo a ordem e as faixas repetidas.
-- Descrição automática: \`Imported with Sygnote\`.
-- Execução local: os ficheiros importados e a autenticação ficam no teu computador.
+## Instalar no Windows
 
-## Requisitos
+### 1. Instala o Python
 
-- Windows 10/11.
-- Python 3.10 ou superior.
-- Conta Google com acesso ao YouTube Music.
-- Ligação à Internet durante a pesquisa e criação da playlist.
+Instala o **Python 3.10 ou superior**. Durante a instalação, activa a opção **Add Python to PATH**.
 
-## Instalação
+### 2. Abre a pasta do Sygnote no terminal
 
-1. Instala Python 3.10+ e activa a opção **Add Python to PATH**.
-2. Descarrega ou clona este repositório.
-3. Abre um terminal dentro da pasta Sygnote.
-4. Cria o ambiente virtual e instala as dependências:
+Descarrega este repositório e extrai-o para uma pasta.
+
+Abre essa pasta no Explorador de Ficheiros, clica na barra do endereço, escreve \`powershell\` e carrega em Enter.
+
+Todos os comandos abaixo são executados nessa janela, dentro da pasta do Sygnote.
+
+### 3. Cria o ambiente Python
+
+Executa este comando:
 
 \`\`\`powershell
 py -3 -m venv .venv
-.venv\\Scripts\\Activate.ps1
-python -m pip install -r requirements.txt
 \`\`\`
 
-5. Configura a autenticação (ver abaixo).
-6. Inicia a aplicação:
+Isto cria a pasta \`.venv\`, onde ficam as dependências do Sygnote.
+
+### 4. Instala as dependências
+
+Executa:
 
 \`\`\`powershell
-python app.py
+.\\.venv\\Scripts\\python.exe -m pip install -r requirements.txt
 \`\`\`
 
-7. Abre [http://127.0.0.1:8765](http://127.0.0.1:8765).
+**Não precisas de activar o ambiente virtual.** Os comandos deste README usam directamente o Python que está dentro de \`.venv\`, por isso também evitam o bloqueio do \`Activate.ps1\` do PowerShell.
 
 ## Ligar o YouTube Music
 
-Sygnote usa [ytmusicapi](https://github.com/sigma67/ytmusicapi), uma biblioteca não oficial. A versão actual configura a sessão através do módulo \`ytmusicapi\`:
+O Sygnote precisa de uma sessão autenticada para criar e actualizar playlists.
 
-1. Abre o YouTube Music no navegador e inicia sessão.
-2. No terminal, dentro da pasta Sygnote, executa:
+### 1. Inicia sessão
+
+Abre [YouTube Music](https://music.youtube.com) no Chrome ou Edge e inicia sessão na tua conta Google.
+
+### 2. Prepara a autenticação
+
+Na janela do terminal, executa:
 
 \`\`\`powershell
-python -c "import ytmusicapi; ytmusicapi.setup(filepath='browser.json')"
+.\\.venv\\Scripts\\python.exe -c "import ytmusicapi; ytmusicapi.setup(filepath='browser.json')"
 \`\`\`
 
-3. Segue as instruções apresentadas no terminal para fornecer os cabeçalhos do pedido autenticado.
-4. Confirma que o ficheiro \`browser.json\` ficou na pasta principal do Sygnote.
-5. Reinicia a aplicação.
+O assistente vai pedir os cabeçalhos de um pedido autenticado do YouTube Music.
 
-**Segurança:** \`browser.json\` contém cabeçalhos e cookies de autenticação. Trata-o como uma palavra-passe: não o partilhes, não o envies em issues e não o publiques. O ficheiro está excluído do Git. Caso a sessão deixe de funcionar, repete o processo de configuração.
+Para os encontrar no navegador:
 
-Consulta também a [documentação de autenticação do ytmusicapi](https://ytmusicapi.readthedocs.io/en/stable/setup/index.html).
+1. No YouTube Music, carrega em \`F12\`.
+2. Abre o separador **Network** (Rede).
+3. Filtra por \`browse\` e clica numa playlist ou na biblioteca para gerar pedidos.
+4. Abre um pedido \`browse\` com método \`POST\`.
+5. Em **Headers**, procura **Request Headers** e segue as instruções apresentadas pelo assistente no terminal.
 
-## Utilização
+Quando terminar, o ficheiro \`browser.json\` ficará na pasta principal do Sygnote.
 
-1. Abre o Sygnote em [http://127.0.0.1:8765](http://127.0.0.1:8765).
-2. Selecciona um CSV, JSON ou ZIP exportado do Spotify.
-3. Se o ficheiro contiver várias playlists, escolhe a que queres importar.
-4. Confirma ou altera o nome de destino.
-5. Revê os resultados. Quando existirem alternativas, escolhe a versão correcta no selector de cada faixa.
-6. Desmarca as faixas que não queres adicionar.
-7. Cria a playlist privada no YouTube Music e abre o link apresentado.
+> **Muito importante:** \`browser.json\` contém cookies e cabeçalhos que dão acesso à tua sessão. Não o envies a ninguém, não o publiques no GitHub e não o incluas em capturas de ecrã. O Git ignora este ficheiro automaticamente.
 
-As faixas repetidas são preservadas. As faixas não encontradas não são adicionadas silenciosamente.
+## Iniciar o Sygnote
 
-## Limites da versão actual
+Sempre que quiseres abrir a aplicação, entra na pasta do Sygnote e executa:
 
-- Máximo de 20 MB por ficheiro.
-- Máximo de 300 faixas por playlist.
-- ZIPs limitados a 40 MB de conteúdo descomprimido.
-- A pesquisa é feita faixa a faixa; playlists muito grandes podem demorar.
+\`\`\`powershell
+.\\.venv\\Scripts\\python.exe app.py
+\`\`\`
+
+Depois abre no navegador:
+
+[http://127.0.0.1:8765](http://127.0.0.1:8765)
+
+Deixa a janela do terminal aberta enquanto usas a aplicação. Para parar o Sygnote, volta ao terminal e carrega em **Ctrl + C**.
+
+**Nas próximas utilizações não precisas de repetir a instalação nem a autenticação.** Basta executar o comando para iniciar a aplicação.
+
+## Importar uma playlist
+
+1. Abre o Sygnote no navegador.
+2. Escolhe um ficheiro CSV, JSON ou ZIP exportado do Spotify.
+3. Se o ficheiro tiver várias playlists, escolhe a que queres importar.
+4. O Sygnote procura as correspondências no YouTube Music.
+5. Revê os resultados: as correspondências fortes são seleccionadas automaticamente; confirma as duvidosas e pesquisa manualmente as que faltam.
+6. Escolhe o destino: criar uma playlist nova ou actualizar uma existente.
+
+### Criar uma playlist nova
+
+Escolhe **Criar nova playlist**, escreve o nome e carrega no botão. A playlist é criada como privada e recebe a descrição \`Imported with Sygnote\`.
+
+### Actualizar uma playlist existente
+
+Escolhe **Actualizar existente** e cola o link da playlist do YouTube Music ou apenas o ID que aparece depois de \`list=\`.
+
+O Sygnote compara as faixas seleccionadas com as que já existem e acrescenta apenas as que faltam.
+
+- Não apaga músicas.
+- Não altera a ordem das músicas que já estavam na playlist.
+- Não cria uma segunda cópia da mesma faixa quando voltas a importar o mesmo conteúdo.
+- Se a importação tiver repetições intencionais, acrescenta apenas as repetições que ainda faltarem.
+
+**Nota:** esta actualização é aditiva. Não replica remoções nem mudanças de ordem feitas no Spotify. As faixas novas são acrescentadas ao fim da playlist existente.
+
+## Limites
+
+- Ficheiros até 20 MB.
+- Até 300 faixas por playlist.
+- ZIPs até 40 MB de conteúdo descomprimido.
+- É necessária ligação à Internet para pesquisar e alterar playlists.
+
+## Privacidade
+
+- A aplicação só aceita ligações locais em \`127.0.0.1\`.
+- Os ficheiros importados são processados localmente e mantidos apenas em memória durante a execução.
+- As pesquisas necessárias para identificar as músicas são enviadas ao YouTube Music.
+- A autenticação fica no teu computador, no ficheiro \`browser.json\`.
 
 ## Desenvolvimento
 
+Para executar os testes:
+
 \`\`\`powershell
-python -m pip install -r requirements.txt
-python -m pytest
+.\\.venv\\Scripts\\python.exe -m pytest
 \`\`\`
 
-A interface é servida pelo próprio FastAPI; não é necessário Node.js nem um processo frontend separado.
+O frontend é servido pelo FastAPI. Não é necessário Node.js para executar a aplicação.
 
-## Privacidade e segurança
+## Limitações conhecidas
 
-- A aplicação escuta apenas em \`127.0.0.1\`.
-- O ficheiro exportado é processado localmente e não é enviado para um servidor Sygnote.
-- Apenas as pesquisas necessárias para identificar músicas são enviadas ao YouTube Music.
-- Os ficheiros importados ficam em memória e não são guardados no disco.
-- A autenticação fica em \`browser.json\`, no teu computador.
-
-## Limitações
-
-\`ytmusicapi\` não é uma API oficial nem um produto aprovado pela Google. Interage com o YouTube Music através de pedidos que podem mudar, pelo que a autenticação ou a pesquisa podem deixar de funcionar após alterações do serviço. Sygnote não sincroniza alterações automaticamente: esta versão faz uma importação pontual.
+O Sygnote usa [ytmusicapi](https://github.com/sigma67/ytmusicapi), uma biblioteca não oficial. A Google pode alterar o funcionamento do YouTube Music e, nesse caso, a autenticação ou algumas operações podem deixar de funcionar. Se a sessão expirar, volta a executar o passo **Ligar o YouTube Music**.
 
 ## Licença
 
-GNU General Public License v3.0 (GPL-3.0-only). Ver [LICENSE](LICENSE).
+GNU General Public License v3.0 (GPL-3.0-only). Consulta [LICENSE](LICENSE).
