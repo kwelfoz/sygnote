@@ -7,8 +7,10 @@ import re
 import time
 import uuid
 import zipfile
+from collections import Counter
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, urlparse
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
@@ -293,6 +295,58 @@ class CreateRequest(BaseModel):
     selected: list[SelectedTrack] = Field(default_factory=list)
 
 
+class UpdateRequest(BaseModel):
+    import_id: str
+    playlist_index: int = Field(default=0, ge=0)
+    target_playlist: str = Field(min_length=5, max_length=512)
+    selected: list[SelectedTrack] = Field(default_factory=list)
+
+
+def selected_video_ids(import_id: str, playlist_index: int, selected: list[SelectedTrack]) -> list[str]:
+    imported = imports.get(import_id)
+    playlist_matches = matches.get(import_id, {}).get(playlist_index)
+    if imported is None or playlist_matches is None:
+        raise HTTPException(409, "Primeiro tens de analisar as correspondências desta playlist.")
+    if playlist_index >= len(imported):
+        raise HTTPException(400, "A playlist seleccionada já não está disponível.")
+
+    selected_by_index = {item.index: item.video_id for item in selected}
+    video_ids: list[str] = []
+    for index, item in enumerate(playlist_matches):
+        chosen_id = selected_by_index.get(index)
+        if chosen_id and any(candidate["video_id"] == chosen_id for candidate in item["candidates"]):
+            video_ids.append(chosen_id)
+
+    if not video_ids:
+        raise HTTPException(400, "Não há músicas seleccionadas para adicionar.")
+    return video_ids
+
+
+def extract_playlist_id(value: str) -> str:
+    raw = value.strip()
+    if "://" in raw:
+        parsed = urlparse(raw)
+        allowed_hosts = {"music.youtube.com", "youtube.com", "www.youtube.com", "m.youtube.com"}
+        if parsed.scheme not in {"http", "https"} or parsed.hostname not in allowed_hosts:
+            raise HTTPException(400, "Usa um link do YouTube Music/YouTube ou o ID da playlist.")
+        raw = parse_qs(parsed.query).get("list", [""])[0]
+
+    if not re.fullmatch(r"[A-Za-z0-9_-]{5,128}", raw):
+        raise HTTPException(400, "Não consegui reconhecer o ID. Cola o link da playlist ou apenas o valor depois de «list=».")
+    return raw
+
+
+def check_playlist_action(result: Any) -> None:
+    if isinstance(result, dict):
+        status_text = clean(result.get("status")).upper()
+        if result.get("error") or "ERROR" in status_text or "FAIL" in status_text:
+            raise RuntimeError("O YouTube Music devolveu um erro ao actualizar a playlist.")
+    elif isinstance(result, str):
+        status_text = result.upper()
+        if "ERROR" in status_text or "FAIL" in status_text or "UNAUTHORIZED" in status_text:
+            raise RuntimeError("O YouTube Music devolveu um erro ao actualizar a playlist.")
+
+
 @app.get("/")
 def home():
     return FileResponse(STATIC / "index.html")
@@ -490,15 +544,7 @@ def create_playlist(request: CreateRequest):
     if len(request.selected) > MAX_TRACKS:
         raise HTTPException(400, f"Não podes seleccionar mais de {MAX_TRACKS} faixas de uma vez.")
 
-    selected_by_index = {item.index: item.video_id for item in request.selected}
-    video_ids: list[str] = []
-    for index, item in enumerate(playlist_matches):
-        chosen_id = selected_by_index.get(index)
-        if chosen_id and any(candidate["video_id"] == chosen_id for candidate in item["candidates"]):
-            video_ids.append(chosen_id)
-
-    if not video_ids:
-        raise HTTPException(400, "Não há músicas seleccionadas para adicionar.")
+    video_ids = selected_video_ids(request.import_id, request.playlist_index, request.selected)
 
     yt = get_ytmusic()
     try:
@@ -534,6 +580,60 @@ def create_playlist(request: CreateRequest):
         "name": name,
         "privacy": "PRIVATE",
         "description": "Imported with Sygnote",
+    }
+
+
+@app.post("/api/update")
+def update_existing_playlist(request: UpdateRequest):
+    if len(request.selected) > MAX_TRACKS:
+        raise HTTPException(400, f"Não podes seleccionar mais de {MAX_TRACKS} faixas de uma vez.")
+
+    video_ids = selected_video_ids(request.import_id, request.playlist_index, request.selected)
+    playlist_id = extract_playlist_id(request.target_playlist)
+    yt = get_ytmusic()
+    added = 0
+
+    try:
+        current = yt.get_playlist(playlist_id, limit=None)
+        if not isinstance(current, dict) or not isinstance(current.get("tracks"), list):
+            raise RuntimeError("Não foi possível ler as faixas da playlist. Confirma o link e as permissões da conta.")
+
+        existing_counts = Counter(
+            track.get("videoId")
+            for track in current["tracks"]
+            if isinstance(track, dict) and track.get("videoId")
+        )
+
+        requested_counts: Counter[str] = Counter()
+        missing_ids: list[str] = []
+        for video_id in video_ids:
+            requested_counts[video_id] += 1
+            if requested_counts[video_id] > existing_counts[video_id]:
+                missing_ids.append(video_id)
+
+        for start in range(0, len(missing_ids), 50):
+            batch = missing_ids[start : start + 50]
+            result = yt.add_playlist_items(playlist_id, batch, duplicates=True)
+            check_playlist_action(result)
+            added += len(batch)
+
+    except Exception as exc:
+        url = f"https://music.youtube.com/playlist?list={playlist_id}"
+        if added:
+            raise HTTPException(
+                502,
+                f"A playlist foi parcialmente actualizada: foram adicionadas {added} faixas. Abre {url} e confirma o conteúdo.",
+            ) from exc
+        raise HTTPException(
+            502,
+            "Não foi possível actualizar a playlist. Confirma que o link está correcto, que tens permissão para a editar e que a sessão continua válida.",
+        ) from exc
+
+    return {
+        "url": f"https://music.youtube.com/playlist?list={playlist_id}",
+        "name": clean(current.get("title")) or "Playlist existente",
+        "added": added,
+        "already_present": len(video_ids) - added,
     }
 
 
