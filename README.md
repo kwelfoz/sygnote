@@ -24,7 +24,7 @@ Instala o **Python 3.10 ou superior**. Durante a instalação, activa a opção 
 
 Descarrega este repositório e extrai-o para uma pasta.
 
-Abre essa pasta no Explorador de Ficheiros, clica na barra do endereço, escreve \`powershell\` e carrega em Enter.
+Abre essa pasta no Explorador de Ficheiros, clica na barra do endereço, escreve `powershell` e carrega em Enter.
 
 Todos os comandos abaixo são executados nessa janela, dentro da pasta do Sygnote.
 
@@ -32,21 +32,21 @@ Todos os comandos abaixo são executados nessa janela, dentro da pasta do Sygnot
 
 Executa este comando:
 
-\`\`\`powershell
+```powershell
 py -3 -m venv .venv
-\`\`\`
+```
 
-Isto cria a pasta \`.venv\`, onde ficam as dependências do Sygnote.
+Isto cria a pasta `.venv`, onde ficam as dependências do Sygnote.
 
 ### 4. Instala as dependências
 
 Executa:
 
-\`\`\`powershell
+```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-\`\`\`
+```
 
-**Não precisas de activar o ambiente virtual.** Os comandos deste README usam directamente o Python que está dentro de \`.venv\`, por isso também evitam o bloqueio do \`Activate.ps1\` do PowerShell.
+**Não precisas de activar o ambiente virtual.** Os comandos deste README usam directamente o Python que está dentro de `.venv`, por isso também evitam o bloqueio do `Activate.ps1` do PowerShell.
 
 ## Ligar o YouTube Music
 
@@ -60,31 +60,31 @@ Abre [YouTube Music](https://music.youtube.com) no Chrome ou Edge e inicia sess�
 
 Na janela do terminal, executa:
 
-\`\`\`powershell
+```powershell
 .\.venv\Scripts\python.exe -c "import ytmusicapi; ytmusicapi.setup(filepath='browser.json')"
-\`\`\`
+```
 
 O assistente vai pedir os cabeçalhos de um pedido autenticado do YouTube Music.
 
 Para os encontrar no navegador:
 
-1. No YouTube Music, carrega em \`F12\`.
+1. No YouTube Music, carrega em `F12`.
 2. Abre o separador **Network** (Rede).
-3. Filtra por \`browse\` e clica numa playlist ou na biblioteca para gerar pedidos.
-4. Abre um pedido \`browse\` com método \`POST\`.
+3. Filtra por `browse` e clica numa playlist ou na biblioteca para gerar pedidos.
+4. Abre um pedido `browse` com método `POST`.
 5. Em **Headers**, procura **Request Headers** e segue as instruções apresentadas pelo assistente no terminal.
 
-Quando terminar, o ficheiro \`browser.json\` ficará na pasta principal do Sygnote.
+Quando terminar, o ficheiro `browser.json` ficará na pasta principal do Sygnote.
 
-> **Muito importante:** \`browser.json\` contém cookies e cabeçalhos que dão acesso à tua sessão. Não o envies a ninguém, não o publiques no GitHub e não o incluas em capturas de ecrã. O Git ignora este ficheiro automaticamente.
+> **Muito importante:** `browser.json` contém cookies e cabeçalhos que dão acesso à tua sessão. Não o envies a ninguém, não o publiques no GitHub e não o incluas em capturas de ecrã. O Git ignora este ficheiro automaticamente.
 
 ## Iniciar o Sygnote
 
 Sempre que quiseres abrir a aplicação, entra na pasta do Sygnote e executa:
 
-\`\`\`powershell
+```powershell
 .\.venv\Scripts\python.exe app.py
-\`\`\`
+```
 
 Depois abre no navegador:
 
@@ -105,11 +105,11 @@ Deixa a janela do terminal aberta enquanto usas a aplicação. Para parar o Sygn
 
 ### Criar uma playlist nova
 
-Escolhe **Criar nova playlist**, escreve o nome e carrega no botão. A playlist é criada como privada e recebe a descrição \`Imported with Sygnote\`.
+Escolhe **Criar nova playlist**, escreve o nome e carrega no botão. A playlist é criada como privada e recebe a descrição `Imported with Sygnote`.
 
 ### Actualizar uma playlist existente
 
-Escolhe **Actualizar existente** e cola o link da playlist do YouTube Music ou apenas o ID que aparece depois de \`list=\`.
+Escolhe **Actualizar existente** e cola o link da playlist do YouTube Music ou apenas o ID que aparece depois de `list=`.
 
 O Sygnote compara as faixas seleccionadas com as que já existem e acrescenta apenas as que faltam.
 
@@ -129,18 +129,18 @@ O Sygnote compara as faixas seleccionadas com as que já existem e acrescenta ap
 
 ## Privacidade
 
-- A aplicação só aceita ligações locais em \`127.0.0.1\`.
+- A aplicação só aceita ligações locais em `127.0.0.1`.
 - Os ficheiros importados são processados localmente e mantidos apenas em memória durante a execução.
 - As pesquisas necessárias para identificar as músicas são enviadas ao YouTube Music.
-- A autenticação fica no teu computador, no ficheiro \`browser.json\`.
+- A autenticação fica no teu computador, no ficheiro `browser.json`.
 
 ## Desenvolvimento
 
 Para executar os testes:
 
-\`\`\`powershell
+```powershell
 .\.venv\Scripts\python.exe -m pytest
-\`\`\`
+```
 
 O frontend é servido pelo FastAPI. Não é necessário Node.js para executar a aplicação.
 
