@@ -43,7 +43,7 @@ Isto cria a pasta \`.venv\`, onde ficam as dependências do Sygnote.
 Executa:
 
 \`\`\`powershell
-.\\.venv\\Scripts\\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 \`\`\`
 
 **Não precisas de activar o ambiente virtual.** Os comandos deste README usam directamente o Python que está dentro de \`.venv\`, por isso também evitam o bloqueio do \`Activate.ps1\` do PowerShell.
@@ -61,7 +61,7 @@ Abre [YouTube Music](https://music.youtube.com) no Chrome ou Edge e inicia sess�
 Na janela do terminal, executa:
 
 \`\`\`powershell
-.\\.venv\\Scripts\\python.exe -c "import ytmusicapi; ytmusicapi.setup(filepath='browser.json')"
+.\.venv\Scripts\python.exe -c "import ytmusicapi; ytmusicapi.setup(filepath='browser.json')"
 \`\`\`
 
 O assistente vai pedir os cabeçalhos de um pedido autenticado do YouTube Music.
@@ -83,7 +83,7 @@ Quando terminar, o ficheiro \`browser.json\` ficará na pasta principal do Sygno
 Sempre que quiseres abrir a aplicação, entra na pasta do Sygnote e executa:
 
 \`\`\`powershell
-.\\.venv\\Scripts\\python.exe app.py
+.\.venv\Scripts\python.exe app.py
 \`\`\`
 
 Depois abre no navegador:
@@ -139,7 +139,7 @@ O Sygnote compara as faixas seleccionadas com as que já existem e acrescenta ap
 Para executar os testes:
 
 \`\`\`powershell
-.\\.venv\\Scripts\\python.exe -m pytest
+.\.venv\Scripts\python.exe -m pytest
 \`\`\`
 
 O frontend é servido pelo FastAPI. Não é necessário Node.js para executar a aplicação.
